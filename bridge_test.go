@@ -130,7 +130,7 @@ func startBridge(t *testing.T, ctx context.Context, log *slog.Logger, geyserAddr
 	}
 	bridgeAddr := pc.LocalAddr().(*net.UDPAddr)
 	_ = pc.Close()
-	d, err := discovery.ListenConfig{NetworkID: 42, Log: log}.Listen(bridgeAddr.String())
+	d, err := listenLAN(bridgeAddr.String(), 42, log)
 	if err != nil {
 		t.Fatal(err)
 	}

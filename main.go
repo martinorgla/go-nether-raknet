@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/df-mc/go-nethernet"
-	"github.com/df-mc/go-nethernet/discovery"
 	"github.com/pion/webrtc/v4"
 )
 
@@ -85,10 +84,7 @@ func run(log *slog.Logger, lanAddr, geyserAddr, identityFile, name string, icePo
 	}
 	defer closeAPI()
 
-	d, err := discovery.ListenConfig{
-		NetworkID: rand.Uint64(),
-		Log:       log.With("src", "discovery"),
-	}.Listen(lanAddr)
+	d, err := listenLAN(lanAddr, rand.Uint64(), log.With("src", "discovery"))
 	if err != nil {
 		return fmt.Errorf("listen for LAN discovery on %s: %w", lanAddr, err)
 	}
@@ -100,7 +96,7 @@ func run(log *slog.Logger, lanAddr, geyserAddr, identityFile, name string, icePo
 
 // serve accepts NetherNet connections signaled over the LAN discovery listener d and relays them to
 // Geyser until ctx is cancelled.
-func serve(ctx context.Context, log *slog.Logger, d *discovery.Listener, api *webrtc.API, geyserAddr string, key *ecdsa.PrivateKey, name string, statusEvery time.Duration, opts lanOptions) error {
+func serve(ctx context.Context, log *slog.Logger, d *lanListener, api *webrtc.API, geyserAddr string, key *ecdsa.PrivateKey, name string, statusEvery time.Duration, opts lanOptions) error {
 	l, err := nethernet.ListenConfig{
 		Log: log.With("src", "listener"),
 		API: api,

@@ -42,21 +42,19 @@ flowchart LR
         end
     end
     Auth["Minecraft authorization service<br/>(token signing keys)"]
-
-    Console -- "1. LAN discovery broadcast<br/>UDP 7551" --> Bridge
-    Console -- "2. WebRTC signaling<br/>UDP 7551" --> Bridge
-    Console <-- "3. NetherNet game traffic<br/>(WebRTC / DTLS, UDP 7552)" --> Bridge
-    Bridge <-- "4. RakNet game traffic<br/>UDP 19132 on 127.0.0.1" --> Geyser
+    Console -- " 1. LAN discovery broadcast<br/>UDP 7551 " --> Bridge
+    Console -- " 2. WebRTC signaling<br/>UDP 7551 " --> Bridge
+    Console <-- " 3. NetherNet game traffic<br/>(WebRTC / DTLS, UDP 7552) " --> Bridge
+    Bridge <-- " 4. RakNet game traffic<br/>UDP 19132 on 127.0.0.1 " --> Geyser
     Geyser <--> Java
-    Bridge -. "fetches keys to verify<br/>Xbox Live tokens" .-> Auth
+    Bridge -. " fetches keys to verify<br/>Xbox Live tokens " .-> Auth
 ```
 
 1. **Discovery.** It answers the LAN broadcasts on port 7551 with Geyser's MOTD, version and player count,
    which it reads by pinging Geyser every few seconds.
 2. **Signaling and WebRTC.** It accepts the console's NetherNet (WebRTC) connection, using port 7551 for
    signaling and one fixed UDP port (7552 by default) for the data.
-3. **Login.** It opens a RakNet connection to Geyser for each player and logs in on the player's behalf
-   (see below).
+3. **Login.** It opens a RakNet connection to Geyser for each player and logs in on the player's behalf (see below).
 4. **Relay.** From then on it forwards the game packets in both directions without decoding them.
 
 ### Why the bridge has to handle the login
@@ -76,25 +74,24 @@ sequenceDiagram
     participant B as nether-bridge
     participant A as Minecraft auth service
     participant G as Geyser
-
-    C->>B: LAN discovery request (UDP 7551)
-    B-->>C: World info (MOTD, version, players)
-    C->>B: WebRTC offer (signaling over UDP 7551)
-    B-->>C: WebRTC answer
-    Note over C,B: ICE + DTLS + SCTP on UDP 7552
-    C->>B: RequestNetworkSettings
-    B->>G: RequestNetworkSettings (RakNet)
-    G-->>B: NetworkSettings
-    B-->>C: NetworkSettings (compression on both sides)
-    C->>B: Login (Xbox Live token + client data)
-    B->>A: Fetch signing keys (cached)
-    B->>B: Verify token and client data signature
-    B->>G: Login re-signed with the bridge's key
-    G-->>B: ServerToClientHandshake
-    B->>G: ClientToServerHandshake (bridge enables encryption)
-    Note over C,G: The bridge relays all further packets,<br/>encrypting and decrypting only on the Geyser side
-    G-->>B: PlayStatus, resource packs, world …
-    B-->>C: … forwarded
+    C ->> B: LAN discovery request (UDP 7551)
+    B -->> C: World info (MOTD, version, players)
+    C ->> B: WebRTC offer (signaling over UDP 7551)
+    B -->> C: WebRTC answer
+    Note over C, B: ICE + DTLS + SCTP on UDP 7552
+    C ->> B: RequestNetworkSettings
+    B ->> G: RequestNetworkSettings (RakNet)
+    G -->> B: NetworkSettings
+    B -->> C: NetworkSettings (compression on both sides)
+    C ->> B: Login (Xbox Live token + client data)
+    B ->> A: Fetch signing keys (cached)
+    B ->> B: Verify token and client data signature
+    B ->> G: Login re-signed with the bridge's key
+    G -->> B: ServerToClientHandshake
+    B ->> G: ClientToServerHandshake (bridge enables encryption)
+    Note over C, G: The bridge relays all further packets,<br/>encrypting and decrypting only on the Geyser side
+    G -->> B: PlayStatus, resource packs, world …
+    B -->> C: … forwarded
 ```
 
 The bridge checks that the console's multiplayer token was issued by Minecraft's authorization service
@@ -189,8 +186,8 @@ chmod +x nether-bridge-linux-arm64
 ./nether-bridge-linux-arm64 -debug
 ```
 
-You should see `nether-bridge started` and no `cannot ping Geyser` warning. On the console, open
-**Play → Friends**: the server should be listed under **LAN Games**. Join it. The log should show:
+You should see `nether-bridge started` and no `cannot ping Geyser` warning. On the console, open **Play → Friends**: the
+server should be listed under **LAN Games**. Join it. The log should show:
 
 ```
 level=INFO msg="client connected over LAN" ...
@@ -214,30 +211,33 @@ The service runs as an unprivileged dynamic user and keeps its key in `/var/lib/
 
 ## Command-line flags
 
-| Flag | Default | Description |
-|---|---|---|
-| `-geyser` | `127.0.0.1:19132` | UDP address of Geyser's RakNet listener |
-| `-lan` | `0.0.0.0:7551` | UDP address for LAN discovery and signaling. Consoles always use port 7551. |
-| `-ice-port` | `7552` | UDP port shared by all WebRTC connections. Allow it in the firewall. `0` picks random ports. |
-| `-identity` | `nether-bridge-identity.pem` | Key file of the bridge, created on first start. Keeping it stops consoles from asking to trust the server again. |
-| `-name` | `Geyser` | World name shown until Geyser answers the first ping |
-| `-status-interval` | `5s` | How often to refresh the MOTD and player count from Geyser |
-| `-debug` | `false` | Log every signaling message and more. For WebRTC/ICE details also set the environment variable `PION_LOG_DEBUG=ice`. |
-| `-trickle` | `false` | Send ICE candidates in separate signals instead of inline in the answer. Consoles did not connect with it in testing. |
-| `-identity-assertion` | `false` | Include a server identity assertion in answers. Consoles did not connect with it in testing. |
+| Flag                  | Default                      | Description                                                                                                           |
+|-----------------------|------------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| `-geyser`             | `127.0.0.1:19132`            | UDP address of Geyser's RakNet listener                                                                               |
+| `-lan`                | `0.0.0.0:7551`               | UDP address for LAN discovery and signaling. Consoles always use port 7551.                                           |
+| `-ice-port`           | `7552`                       | UDP port shared by all WebRTC connections. Allow it in the firewall. `0` picks random ports.                          |
+| `-identity`           | `nether-bridge-identity.pem` | Key file of the bridge, created on first start. Keeping it stops consoles from asking to trust the server again.      |
+| `-name`               | `Geyser`                     | World name shown until Geyser answers the first ping                                                                  |
+| `-status-interval`    | `5s`                         | How often to refresh the MOTD and player count from Geyser                                                            |
+| `-debug`              | `false`                      | Log every signaling message and more. For WebRTC/ICE details also set the environment variable `PION_LOG_DEBUG=ice`.  |
+| `-trickle`            | `false`                      | Send ICE candidates in separate signals instead of inline in the answer. Consoles did not connect with it in testing. |
+| `-identity-assertion` | `false`                      | Include a server identity assertion in answers. Consoles did not connect with it in testing.                          |
 
 Each flag must be followed by its value, e.g. `-debug -geyser 127.0.0.1:19132`, not `-geyser -debug ...`.
 
 ## Troubleshooting
 
-| Symptom / log message | Likely cause |
-|---|---|
-| The server does not appear in the LAN tab | The console and host are on different subnets, the router isolates Wi-Fi clients (guest network, "AP/client isolation"), or UDP 7551 is blocked by the host's firewall. |
-| `cannot ping Geyser` | Geyser is not running or RakNet is disabled. Check `transport` and `port` in Geyser's config. |
-| `start ICE: context deadline exceeded` | The console cannot reach UDP 7552 on the host. Check the firewall (step 4). |
-| `verify multiplayer token` | The login could not be verified: the host has no internet access, the clock is wrong, or the console is not signed in to Xbox Live. |
-| Geyser logs `invalid_xbox_account` or `Unable to complete login` | `validate-bedrock-login` is still `true`. |
-| `unexpected argument` at startup | A flag is missing its value (see above). |
+| Symptom / log message                                            | Likely cause                                                                                                                                                            |
+|------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| The server does not appear in the LAN tab                        | The console and host are on different subnets, the router isolates Wi-Fi clients (guest network, "AP/client isolation"), or UDP 7551 is blocked by the host's firewall. |
+| `cannot ping Geyser`                                             | Geyser is not running or RakNet is disabled. Check `transport` and `port` in Geyser's config.                                                                           |
+| `start ICE: context deadline exceeded`                           | The console cannot reach UDP 7552 on the host. Check the firewall (step 4).                                                                                             |
+| `verify multiplayer token`                                       | The login could not be verified: the host has no internet access, the clock is wrong, or the console is not signed in to Xbox Live.                                     |
+| Geyser logs `invalid_xbox_account` or `Unable to complete login` | `validate-bedrock-login` is still `true`.                                                                                                                               |
+| `unexpected argument` at startup                                 | A flag is missing its value (see above).                                                                                                                                |
+| `unknown packet ID: N`                                           | The console sent a LAN packet the bridge does not know. Run with `-debug`: the decrypted payload is logged as hex (`undecodable discovery packet ... payload=...`).     |
+| Console on 26.70+ connects, then drops after ~3 s                | Acknowledgments do not reach the console (see Limitations). Run with `-debug` and look for `reliable packet never acknowledged`.                                        |
+| `Outdated Geyser proxy!` in `login failed`                       | Geyser does not support the console's Bedrock version yet: update Geyser.                                                                                               |
 
 To diagnose connection problems, run with `-debug` and `PION_LOG_DEBUG=ice`, and capture the traffic:
 
@@ -254,6 +254,9 @@ sudo tcpdump -ni any 'udp and host <console-ip> and not port 7551'
 - The login handling depends on the login format of the current Minecraft version. A future update may
   require updating the [gophertunnel](https://github.com/Sandertv/gophertunnel) dependency and rebuilding.
 - Only tested with an Xbox on Bedrock 26.60 and Geyser on Paper.
+- From Bedrock 26.70 consoles send LAN signals in reliable packets (ID `3`) that must be acknowledged (ID `4`), using
+  the format from [go-nethernet#82](https://github.com/df-mc/go-nethernet/pull/82). A
+  console that receives no acknowledgment drops the connection about 3 seconds after joining.
 
 Once Geyser supports NetherNet LAN discovery itself, stop the bridge and set `validate-bedrock-login`
 back to `true`.
@@ -268,14 +271,14 @@ The tests run the whole chain locally: a LAN client discovers and dials the brid
 logs in through it to a [gophertunnel](https://github.com/Sandertv/gophertunnel) Bedrock server that
 stands in for Geyser. They also check that logins with unverifiable tokens are rejected.
 
-| File | Purpose |
-|---|---|
-| `main.go` | Flags, LAN discovery and NetherNet listener setup |
+| File           | Purpose                                                        |
+|----------------|----------------------------------------------------------------|
+| `main.go`      | Flags, LAN discovery and NetherNet listener setup              |
 | `signaling.go` | Adjusts WebRTC answers to what consoles accept, logs signaling |
-| `bridge.go` | LAN world advertisement and per-connection handling |
-| `session.go` | Login sequence, encryption handshake with Geyser, packet relay |
-| `login.go` | Xbox Live token verification and login re-signing |
-| `identity.go` | Persistent key of the bridge |
+| `bridge.go`    | LAN world advertisement and per-connection handling            |
+| `session.go`   | Login sequence, encryption handshake with Geyser, packet relay |
+| `login.go`     | Xbox Live token verification and login re-signing              |
+| `identity.go`  | Persistent key of the bridge                                   |
 
 Built on [go-nethernet](https://github.com/df-mc/go-nethernet), [go-raknet](https://github.com/Sandertv/go-raknet),
 [gophertunnel](https://github.com/Sandertv/gophertunnel) and [Pion WebRTC](https://github.com/pion/webrtc).

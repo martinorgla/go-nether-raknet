@@ -14,6 +14,8 @@ import (
 	"log/slog"
 	"net"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/df-mc/go-nethernet"
 	"github.com/go-jose/go-jose/v4"
@@ -68,11 +70,18 @@ func newSession(log *slog.Logger, verify tokenVerifier, client *nethernet.Conn, 
 // login runs the login sequence up to the point where Geyser has enabled encryption.
 func (s *session) login(ctx context.Context) error {
 	// RequestNetworkSettings: console -> Geyser.
-	if err := s.forwardUntil(s.clientDec, s.serverEnc, packet.IDRequestNetworkSettings, nil); err != nil {
+	err := s.forwardUntil(s.clientDec, s.serverEnc, packet.IDRequestNetworkSettings, func(pk []byte) error {
+		request := &packet.RequestNetworkSettings{}
+		if err := unmarshal(pk, request); err == nil {
+			s.log.Info("client protocol", "client", request.ClientProtocol, "bridge", protocol.CurrentProtocol)
+		}
+		return s.serverEnc.Encode([][]byte{pk})
+	})
+	if err != nil {
 		return fmt.Errorf("wait for RequestNetworkSettings: %w", err)
 	}
 	// NetworkSettings: Geyser -> console. Compression starts on both sides after it.
-	err := s.forwardUntil(s.serverDec, s.clientEnc, packet.IDNetworkSettings, func(pk []byte) error {
+	err = s.forwardUntil(s.serverDec, s.clientEnc, packet.IDNetworkSettings, func(pk []byte) error {
 		settings := &packet.NetworkSettings{}
 		if err := unmarshal(pk, settings); err != nil {
 			return err
@@ -161,7 +170,16 @@ func (s *session) forwardUntil(dec *packet.Decoder, enc *packet.Encoder, id uint
 				return encode(enc, pks[i+1:])
 			case packet.IDDisconnect:
 				_ = encode(enc, pks)
-				return errors.New("disconnected during login")
+				d := &packet.Disconnect{}
+				if err := unmarshal(pk, d); err != nil {
+					return errors.New("disconnected during login")
+				}
+				return fmt.Errorf("disconnected during login: reason %d, message %q", d.Reason, d.Message)
+			case packet.IDPlayStatus:
+				status := &packet.PlayStatus{}
+				if err := unmarshal(pk, status); err == nil && status.Status != packet.PlayStatusLoginSuccess {
+					s.log.Warn("play status during login", "status", status.Status)
+				}
 			}
 		}
 		if err := encode(enc, pks); err != nil {
@@ -216,17 +234,32 @@ func (s *session) encryptionKey(handshake string) ([32]byte, error) {
 
 // relay forwards packets in both directions until either side closes.
 func (s *session) relay(ctx context.Context) {
+	start := time.Now()
 	done := make(chan struct{}, 2)
+	var once sync.Once
 	pipe := func(name string, dec *packet.Decoder, enc *packet.Encoder) {
 		defer func() { done <- struct{}{} }()
+		// ended logs only the side that stopped the relay first, as the other one fails because of it.
+		ended := func(op string, err error) {
+			once.Do(func() {
+				s.log.Info("relay ended", "side", name, "op", op, "err", err, "after", time.Since(start).Round(time.Millisecond))
+			})
+		}
 		for {
 			pks, err := dec.Decode()
 			if err != nil {
-				logClosed(s.log, "read from "+name, err)
+				ended("read", err)
 				return
 			}
+			for _, pk := range pks {
+				if id, err := packetID(pk); err == nil && id == packet.IDDisconnect {
+					d := &packet.Disconnect{}
+					_ = unmarshal(pk, d)
+					s.log.Info("disconnect packet", "from", name, "reason", d.Reason, "message", d.Message)
+				}
+			}
 			if err := encode(enc, pks); err != nil {
-				logClosed(s.log, "forward from "+name, err)
+				ended("forward", err)
 				return
 			}
 		}

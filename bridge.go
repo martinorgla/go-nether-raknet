@@ -27,7 +27,7 @@ type bridge struct {
 }
 
 // advertise keeps the world card in the LAN tab in sync with Geyser's MOTD and player count.
-func (b *bridge) advertise(ctx context.Context, d *discovery.Listener, name string, every time.Duration) {
+func (b *bridge) advertise(ctx context.Context, d *lanListener, name string, every time.Duration) {
 	data := &discovery.ServerData{
 		ServerName:            name,
 		LevelName:             name,
